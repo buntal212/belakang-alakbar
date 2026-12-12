@@ -21,11 +21,14 @@ class TarifPendapatanController extends Controller
 
     public function kelas(): JsonResponse
     {
-        $kelas = \App\Models\Master\Kelas::with('unitData:kode,nama_unit')
+        $kelas = \App\Models\Master\Kelas::with([
+                    'unitData:kode,nama_unit',
+                    'subunitData:kode,namasubunit,unit',
+                ])
                 ->where('flag', '<>', '1')
                 ->orderBy('kelas')
-                ->get(['kode', 'kelas', 'unit'])
-                ->unique(fn ($item) => mb_strtolower($item->kelas).'|'.$item->unit)
+                ->get(['kode', 'kelas', 'unit', 'subunit'])
+                ->unique(fn ($item) => mb_strtolower($item->kelas).'|'.$item->subunit)
                 ->values();
 
         return new JsonResponse($kelas);
@@ -83,8 +86,9 @@ class TarifPendapatanController extends Controller
 
         return new JsonResponse([
             'data' => $tarif->load([
-                'kelasData:kode,kelas,unit',
+                'kelasData:kode,kelas,unit,subunit',
                 'kelasData.unitData:kode,nama_unit',
+                'kelasData.subunitData:kode,namasubunit,unit',
                 'jenisPendapatanData:id,jenis_pendapatan,cara_bayar',
             ]),
             'message' => $id ? 'Tarif pendapatan berhasil diperbarui.' : 'Tarif pendapatan berhasil ditambahkan.',
@@ -108,8 +112,9 @@ class TarifPendapatanController extends Controller
     private function queryTarifPendapatan(string $search = '')
     {
         return TarifPendapatan::with([
-            'kelasData:kode,kelas,unit',
+            'kelasData:kode,kelas,unit,subunit',
             'kelasData.unitData:kode,nama_unit',
+            'kelasData.subunitData:kode,namasubunit,unit',
             'jenisPendapatanData:id,jenis_pendapatan,cara_bayar',
         ])
             ->where('flag', '<>', '1')

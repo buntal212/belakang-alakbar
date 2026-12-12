@@ -14,4 +14,10 @@ class JenisPendapatan extends Model
     protected $table = 'jenis_pendapatan';
 
     protected $guarded = ['id', 'flag'];
+
+    public function diskonData()
+    {
+        return $this->hasMany(JenisDiskon::class, 'jenispendapatan', 'id')
+            ->where('flag', '<>', '1');
+    }
 }

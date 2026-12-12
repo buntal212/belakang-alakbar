@@ -15,4 +15,9 @@ class PendapatanSiswa extends Model
     {
         return $this->belongsTo(JenisPendapatan::class, 'jenispendapatan', 'id');
     }
+
+    public function diskonData()
+    {
+        return $this->belongsTo(JenisDiskon::class, 'diskon', 'id');
+    }
 }

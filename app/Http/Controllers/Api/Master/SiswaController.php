@@ -18,7 +18,12 @@ class SiswaController extends Controller
     public function index(Request $request): JsonResponse
     {
         $search = $request->string('search')->toString();
-        $query = Siswa::with(['kelasData:kode,kelas,unit', 'kelasData.unitData:kode,nama_unit', 'diskonData:id,jenisdiskon,persentase_diskon', 'pendapatanSiswa.jenisPendapatanData:id,jenis_pendapatan'])
+        $query = Siswa::with([
+            'kelasData:kode,kelas,unit',
+            'kelasData.unitData:kode,nama_unit',
+            'pendapatanSiswa.jenisPendapatanData:id,jenis_pendapatan',
+            'pendapatanSiswa.diskonData:id,jenisdiskon,persentase_diskon,jenispendapatan',
+        ])
             ->where('flag', '<>', '1')
             ->when($request->filled('angkatan'), fn ($query) => $query->where('angkatan', $request->input('angkatan')))
             ->when($request->filled('kelas'), fn ($query) => $query->where('kelas', $request->input('kelas')))
@@ -37,7 +42,7 @@ class SiswaController extends Controller
 
     public function diskon(): JsonResponse
     {
-        return new JsonResponse(JenisDiskon::where('flag', '<>', '1')->orderBy('jenisdiskon')->get(['id', 'jenisdiskon', 'persentase_diskon']));
+        return new JsonResponse(JenisDiskon::where('flag', '<>', '1')->orderBy('jenisdiskon')->get(['id', 'jenisdiskon', 'persentase_diskon', 'jenispendapatan']));
     }
 
     public function angkatan(): JsonResponse
@@ -50,7 +55,7 @@ class SiswaController extends Controller
     public function pendapatan(Request $request): JsonResponse
     {
         $kelas = $request->validate(['kelas' => ['required', 'string', 'exists:m_kelas,kode']])['kelas'];
-        $items = TarifPendapatan::with('jenisPendapatanData:id,jenis_pendapatan,cara_bayar')
+        $items = TarifPendapatan::with('jenisPendapatanData.diskonData:id,jenisdiskon,persentase_diskon,jenispendapatan')
             ->where('flag', '<>', '1')->where('kelas', $kelas)->orderBy('kode_tarif')->get()
             ->unique('jenispendapatan')->values()->map(fn ($tarif) => $tarif->jenisPendapatanData);
         return new JsonResponse($items);
@@ -66,15 +71,36 @@ class SiswaController extends Controller
             'nama' => ['required', 'string', 'max:150'],
             'angkatan' => ['required', 'string', 'max:20'],
             'kelas' => ['required', 'string', 'exists:m_kelas,kode'],
-            'diskon' => ['nullable', 'integer', 'exists:jenis_diskon,id'],
             'pendapatan_ids' => ['required', 'array', 'min:1'],
             'pendapatan_ids.*' => ['integer', 'exists:jenis_pendapatan,id'],
+            'pendapatan_diskon' => ['nullable', 'array'],
+            'pendapatan_diskon.*' => ['nullable', 'integer', 'exists:jenis_diskon,id'],
         ], ['nis.unique' => 'NIS sudah digunakan.', 'nisn.unique' => 'NISN sudah digunakan.', 'pendapatan_ids.min' => 'Pilih minimal satu jenis pendapatan.']);
         $siswa = DB::transaction(function () use ($id, $validated) {
-            $data = collect($validated)->only(['nis', 'nisn', 'nama', 'angkatan', 'kelas', 'diskon'])->all();
+            $pendapatanIds = collect($validated['pendapatan_ids'])->unique()->map(fn ($item) => (int) $item)->values();
+            $diskonPendapatan = collect($validated['pendapatan_diskon'] ?? [])
+                ->filter(fn ($diskon) => filled($diskon));
+
+            foreach ($diskonPendapatan as $jenisPendapatan => $diskon) {
+                if (!$pendapatanIds->contains((int) $jenisPendapatan)
+                    || !JenisDiskon::where('id', $diskon)
+                        ->where('jenispendapatan', $jenisPendapatan)
+                        ->where('flag', '<>', '1')
+                        ->exists()) {
+                    abort(422, 'Diskon harus sesuai dengan jenis pendapatan yang dipilih.');
+                }
+            }
+
+            $data = collect($validated)->only(['nis', 'nisn', 'nama', 'angkatan', 'kelas'])->all();
             $siswa = Siswa::updateOrCreate(['id' => $id], $data);
             PendapatanSiswa::where('nis', $siswa->nis)->delete();
-            PendapatanSiswa::insert(collect($validated['pendapatan_ids'])->unique()->map(fn ($jenis) => ['nis' => $siswa->nis, 'jenispendapatan' => $jenis, 'created_at' => now(), 'updated_at' => now()])->all());
+            PendapatanSiswa::insert($pendapatanIds->map(fn ($jenis) => [
+                'nis' => $siswa->nis,
+                'jenispendapatan' => $jenis,
+                'diskon' => $diskonPendapatan->get($jenis),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ])->all());
             return $siswa;
         });
         return new JsonResponse(['data' => $this->detail($siswa->id), 'message' => $id ? 'Data siswa berhasil diperbarui.' : 'Data siswa berhasil ditambahkan.']);
@@ -89,7 +115,12 @@ class SiswaController extends Controller
 
     private function detail(int $id): Siswa
     {
-        $siswa = Siswa::with(['kelasData:kode,kelas,unit', 'kelasData.unitData:kode,nama_unit', 'diskonData:id,jenisdiskon,persentase_diskon', 'pendapatanSiswa.jenisPendapatanData:id,jenis_pendapatan'])->findOrFail($id);
+        $siswa = Siswa::with([
+            'kelasData:kode,kelas,unit',
+            'kelasData.unitData:kode,nama_unit',
+            'pendapatanSiswa.jenisPendapatanData:id,jenis_pendapatan',
+            'pendapatanSiswa.diskonData:id,jenisdiskon,persentase_diskon,jenispendapatan',
+        ])->findOrFail($id);
         $this->tambahkanNilaiTarif(collect([$siswa]));
 
         return $siswa;
@@ -107,7 +138,13 @@ class SiswaController extends Controller
 
         $siswas->each(function ($siswa) use ($tarif) {
             $siswa->pendapatanSiswa->each(function ($pendapatan) use ($siswa, $tarif) {
-                $pendapatan->setAttribute('nilai_tarif', $tarif->get($siswa->kelas.'|'.$pendapatan->jenispendapatan)?->nilai ?? 0);
+                $nilaiTarif = $tarif->get($siswa->kelas.'|'.$pendapatan->jenispendapatan)?->nilai ?? 0;
+                $persentaseDiskon = $pendapatan->diskonData?->persentase_diskon ?? 0;
+                $nilaiDiskon = round($nilaiTarif * ($persentaseDiskon / 100), 2);
+
+                $pendapatan->setAttribute('nilai_tarif', $nilaiTarif);
+                $pendapatan->setAttribute('nilai_diskon', $nilaiDiskon);
+                $pendapatan->setAttribute('nilai_setelah_diskon', max(0, $nilaiTarif - $nilaiDiskon));
             });
         });
     }

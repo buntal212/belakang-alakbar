@@ -12,7 +12,8 @@ class JenisPendapatanController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = JenisPendapatan::where('flag', '<>', '1')
+        $query = JenisPendapatan::with('diskonData:id,jenisdiskon,persentase_diskon,jenispendapatan')
+            ->where('flag', '<>', '1')
             ->when($request->filled('search'), function ($query) use ($request) {
                 $query->where('jenis_pendapatan', 'like', '%'.$request->input('search').'%');
             })
