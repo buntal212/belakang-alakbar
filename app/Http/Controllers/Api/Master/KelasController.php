@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Master;
 
 use App\Http\Controllers\Controller;
 use App\Models\Master\Kelas;
+use App\Models\Master\Subunit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,29 +29,42 @@ class KelasController extends Controller
         $validated = $request->validate([
             'id' => ['nullable', 'integer', 'exists:m_kelas,id'],
             'kelas' => ['required', 'string', 'max:100'],
-            'unit' => ['required', 'string', 'max:20', 'exists:unit,kode'],
+            'subunit' => ['required', 'string', 'max:20', 'exists:subunit,kode'],
         ], [
             'kelas.required' => 'Nama kelas wajib diisi.',
-            'unit.required' => 'Unit wajib dipilih.',
-            'unit.exists' => 'Unit yang dipilih tidak valid.',
+            'subunit.required' => 'Subunit wajib dipilih.',
+            'subunit.exists' => 'Subunit yang dipilih tidak valid.',
         ]);
 
         $kelas = DB::transaction(function () use ($id, $validated) {
+            $subunit = Subunit::query()
+                ->where('kode', $validated['subunit'])
+                ->where('flag', '<>', '1')
+                ->firstOrFail();
+            $data = [
+                'kelas' => $validated['kelas'],
+                'subunit' => $subunit->kode,
+                'unit' => $subunit->unit,
+            ];
+
             if ($id) {
                 $kelas = Kelas::findOrFail($id);
-                $kelas->update($validated);
+                $kelas->update($data);
 
                 return $kelas;
             }
 
             return Kelas::create([
-                ...$validated,
+                ...$data,
                 'kode' => $this->buatKodeKelas(),
             ]);
         });
 
         return new JsonResponse([
-            'data' => $kelas->load('unitData:id,kode,nama_unit'),
+            'data' => $kelas->load([
+                'subunitData:kode,namasubunit,unit',
+                'unitData:id,kode,nama_unit',
+            ]),
             'message' => $id ? 'Data kelas berhasil diperbarui.' : 'Data kelas berhasil ditambahkan.',
         ]);
     }
@@ -72,12 +86,16 @@ class KelasController extends Controller
 
     private function queryKelas(string $search = '')
     {
-        return Kelas::with('unitData:id,kode,nama_unit')
+        return Kelas::with([
+            'subunitData:kode,namasubunit,unit',
+            'unitData:id,kode,nama_unit',
+        ])
             ->where('flag', '<>', '1')
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($filter) use ($search) {
                     $filter->where('kode', 'like', "%{$search}%")
                         ->orWhere('kelas', 'like', "%{$search}%")
+                        ->orWhere('subunit', 'like', "%{$search}%")
                         ->orWhere('unit', 'like', "%{$search}%");
                 });
             })

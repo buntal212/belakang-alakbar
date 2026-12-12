@@ -22,7 +22,7 @@ class SiswaController extends Controller
             ->where('flag', '<>', '1')
             ->when($request->filled('angkatan'), fn ($query) => $query->where('angkatan', $request->input('angkatan')))
             ->when($request->filled('kelas'), fn ($query) => $query->where('kelas', $request->input('kelas')))
-            ->when($search !== '', fn ($query) => $query->where(fn ($q) => $q->where('nis', 'like', "%{$search}%")->orWhere('nama', 'like', "%{$search}%")->orWhere('angkatan', 'like', "%{$search}%")))
+            ->when($search !== '', fn ($query) => $query->where(fn ($q) => $q->where('nis', 'like', "%{$search}%")->orWhere('nisn', 'like', "%{$search}%")->orWhere('nama', 'like', "%{$search}%")->orWhere('angkatan', 'like', "%{$search}%")))
             ->orderBy('nama');
         $data = $query->simplePaginate($request->integer('per_page', 10));
         $this->tambahkanNilaiTarif($data->getCollection());
@@ -62,15 +62,16 @@ class SiswaController extends Controller
         $validated = $request->validate([
             'id' => ['nullable', 'integer', 'exists:msiswa,id'],
             'nis' => ['required', 'string', 'max:30', Rule::unique('msiswa', 'nis')->ignore($id)],
+            'nisn' => ['nullable', 'string', 'max:30', Rule::unique('msiswa', 'nisn')->ignore($id)],
             'nama' => ['required', 'string', 'max:150'],
             'angkatan' => ['required', 'string', 'max:20'],
             'kelas' => ['required', 'string', 'exists:m_kelas,kode'],
             'diskon' => ['nullable', 'integer', 'exists:jenis_diskon,id'],
             'pendapatan_ids' => ['required', 'array', 'min:1'],
             'pendapatan_ids.*' => ['integer', 'exists:jenis_pendapatan,id'],
-        ], ['nis.unique' => 'NIS sudah digunakan.', 'pendapatan_ids.min' => 'Pilih minimal satu jenis pendapatan.']);
+        ], ['nis.unique' => 'NIS sudah digunakan.', 'nisn.unique' => 'NISN sudah digunakan.', 'pendapatan_ids.min' => 'Pilih minimal satu jenis pendapatan.']);
         $siswa = DB::transaction(function () use ($id, $validated) {
-            $data = collect($validated)->only(['nis', 'nama', 'angkatan', 'kelas', 'diskon'])->all();
+            $data = collect($validated)->only(['nis', 'nisn', 'nama', 'angkatan', 'kelas', 'diskon'])->all();
             $siswa = Siswa::updateOrCreate(['id' => $id], $data);
             PendapatanSiswa::where('nis', $siswa->nis)->delete();
             PendapatanSiswa::insert(collect($validated['pendapatan_ids'])->unique()->map(fn ($jenis) => ['nis' => $siswa->nis, 'jenispendapatan' => $jenis, 'created_at' => now(), 'updated_at' => now()])->all());

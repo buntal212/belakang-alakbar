@@ -17,4 +17,9 @@ class Kelas extends Model
     {
         return $this->belongsTo(Unit::class, 'unit', 'kode');
     }
+
+    public function subunitData()
+    {
+        return $this->belongsTo(Subunit::class, 'subunit', 'kode');
+    }
 }
