@@ -24,6 +24,9 @@ class JenisDiskonController extends Controller
                         ->orWhereHas('pendapatanData', fn ($pendapatan) => $pendapatan->where('jenis_pendapatan', 'like', "%{$search}%"));
                 });
             })
+            ->when($request->filled('jenispendapatan'), function ($query) use ($request) {
+                $query->where('jenispendapatan', $request->integer('jenispendapatan'));
+            })
             ->orderBy('jenisdiskon');
         return new JsonResponse($query->simplePaginate($request->integer('per_page', 10)));
     }

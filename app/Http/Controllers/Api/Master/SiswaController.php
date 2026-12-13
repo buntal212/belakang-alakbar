@@ -57,7 +57,12 @@ class SiswaController extends Controller
         $kelas = $request->validate(['kelas' => ['required', 'string', 'exists:m_kelas,kode']])['kelas'];
         $items = TarifPendapatan::with('jenisPendapatanData.diskonData:id,jenisdiskon,persentase_diskon,jenispendapatan')
             ->where('flag', '<>', '1')->where('kelas', $kelas)->orderBy('kode_tarif')->get()
-            ->unique('jenispendapatan')->values()->map(fn ($tarif) => $tarif->jenisPendapatanData);
+            ->unique('jenispendapatan')->values()->map(function ($tarif) {
+                $pendapatan = $tarif->jenisPendapatanData;
+                $pendapatan->setAttribute('nilai_tarif', $tarif->nilai);
+
+                return $pendapatan;
+            });
         return new JsonResponse($items);
     }
 
