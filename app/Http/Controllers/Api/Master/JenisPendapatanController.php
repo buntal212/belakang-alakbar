@@ -61,7 +61,7 @@ class JenisPendapatanController extends Controller
             'id' => ['required', 'integer', 'exists:jenis_pendapatan,id'],
         ]);
 
-        JenisPendapatan::findOrFail($validated['id'])->update(['flag' => '1']);
+        JenisPendapatan::whereKey($validated['id'])->update(['flag' => '1']);
 
         return new JsonResponse([
             'status' => 'OK',
